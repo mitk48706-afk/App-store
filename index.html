@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple App Store</title>
+    <!-- Bootstrap 5 CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .auth-container { max-width: 450px; }
+        .app-card { cursor: pointer; transition: transform 0.2s ease-in-out; }
+        .app-card:hover { transform: translateY(-5px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .app-card img { height: 120px; width: 120px; object-fit: cover; border-radius: 1rem; }
+        #modal-app-icon { width: 100px; height: 100px; object-fit: cover; border-radius: 1rem; }
+        .screenshot-img { max-width: 100%; height: auto; border-radius: 0.5rem; margin-bottom: 1rem; }
+    </style>
+</head>
+<body>
+
+    <!-- Auth View (Login/Sign-up) -->
+    <div id="auth-view" class="container auth-container mt-5">
+        <ul class="nav nav-tabs" id="myTab" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="login-tab" data-bs-toggle="tab" data-bs-target="#login-panel" type="button" role="tab">Login</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="signup-tab" data-bs-toggle="tab" data-bs-target="#signup-panel" type="button" role="tab">Sign Up</button>
+            </li>
+        </ul>
+        <div class="tab-content card" id="myTabContent">
+            <!-- Login Panel -->
+            <div class="tab-pane fade show active p-4" id="login-panel" role="tabpanel">
+                <h3 class="mb-3">Login to Your Account</h3>
+                <form id="login-form">
+                    <div class="mb-3">
+                        <label for="login-email" class="form-label">Email address</label>
+                        <input type="email" class="form-control" id="login-email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="login-password" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="login-password" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Login</button>
+                    <div id="login-error" class="text-danger mt-2 text-center"></div>
+                </form>
+            </div>
+            <!-- Sign Up Panel -->
+            <div class="tab-pane fade p-4" id="signup-panel" role="tabpanel">
+                <h3 class="mb-3">Create an Account</h3>
+                <form id="signup-form">
+                    <div class="mb-3">
+                        <label for="signup-email" class="form-label">Email address</label>
+                        <input type="email" class="form-control" id="signup-email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="signup-password" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="signup-password" required>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100">Sign Up</button>
+                    <div id="signup-error" class="text-danger mt-2 text-center"></div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- App Store View (Initially Hidden) -->
+    <div id="app-store-view" class="container mt-4 d-none">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1>App Store</h1>
+            <button id="logout-btn" class="btn btn-danger">Logout</button>
+        </div>
+        <div id="app-grid" class="row g-4">
+            <!-- App cards will be dynamically loaded here -->
+        </div>
+    </div>
+
+    <!-- App Details Modal -->
+    <div class="modal fade" id="app-details-modal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modal-app-name">App Name</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-4 text-center">
+                            <img src="" id="modal-app-icon" alt="App Icon" class="mb-3">
+                            <p class="mb-1"><strong>Developer:</strong> <span id="modal-developer"></span></p>
+                            <p class="mb-1"><strong>Version:</strong> <span id="modal-version"></span></p>
+                            <p class="mb-1"><strong>Category:</strong> <span id="modal-category"></span></p>
+                        </div>
+                        <div class="col-md-8">
+                            <h4>Description</h4>
+                            <p id="modal-description"></p>
+                            <hr>
+                            <h4>Screenshots</h4>
+                            <div id="modal-screenshots"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <a href="#" id="modal-download-btn" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Download Now</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore-compat.js"></script>
+    <!-- Bootstrap 5 JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        // --- PASTE YOUR FIREBASE CONFIGURATION OBJECT HERE ---
+        const firebaseConfig = {
+  apiKey: "AIzaSyBtGulrM-Nyre4eDdMLxCGqI2q7SE_sbPc",
+  authDomain: "app-store-3e6a7.firebaseapp.com",
+  projectId: "app-store-3e6a7",
+  storageBucket: "app-store-3e6a7.firebasestorage.app",
+  messagingSenderId: "935164535443",
+  appId: "1:935164535443:web:926161c413df96ded1a366"
+};
+        // ----------------------------------------------------
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        const appsCollection = db.collection('apps');
+
+        // Global variable to hold app data
+        let allApps = [];
+        let appDetailsModal;
+
+        // DOM Elements
+        const authView = document.getElementById('auth-view');
+        const appStoreView = document.getElementById('app-store-view');
+        const loginForm = document.getElementById('login-form');
+        const signupForm = document.getElementById('signup-form');
+        const loginError = document.getElementById('login-error');
+        const signupError = document.getElementById('signup-error');
+        const logoutBtn = document.getElementById('logout-btn');
+        const appGrid = document.getElementById('app-grid');
+
+        // --- AUTHENTICATION LOGIC ---
+
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                // User is signed in
+                authView.classList.add('d-none');
+                appStoreView.classList.remove('d-none');
+                loadApps();
+            } else {
+                // User is signed out
+                authView.classList.remove('d-none');
+                appStoreView.classList.add('d-none');
+                appGrid.innerHTML = '';
+            }
+        });
+
+        // Login form
+        loginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            auth.signInWithEmailAndPassword(email, password)
+                .catch(err => loginError.textContent = err.message);
+        });
+
+        // Sign-up form
+        signupForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('signup-email').value;
+            const password = document.getElementById('signup-password').value;
+            auth.createUserWithEmailAndPassword(email, password)
+                .catch(err => signupError.textContent = err.message);
+        });
+
+        // Logout button
+        logoutBtn.addEventListener('click', () => {
+            auth.signOut();
+        });
+
+
+        // --- APP DISPLAY AND MODAL LOGIC ---
+
+        const loadApps = () => {
+            appsCollection.onSnapshot(snapshot => {
+                allApps = [];
+                appGrid.innerHTML = ''; // Clear existing grid
+                snapshot.forEach(doc => {
+                    const appData = { id: doc.id, ...doc.data() };
+                    allApps.push(appData);
+
+                    const appCard = document.createElement('div');
+                    appCard.className = 'col-6 col-sm-4 col-md-3 col-lg-2';
+                    appCard.innerHTML = `
+                        <div class="card h-100 text-center app-card" data-app-id="${appData.id}">
+                            <div class="card-body d-flex flex-column justify-content-center align-items-center">
+                                <img src="${appData.appIconUrl}" alt="${appData.appName} Icon" class="mb-2">
+                                <h6 class="card-title mb-0">${appData.appName}</h6>
+                            </div>
+                        </div>
+                    `;
+                    appGrid.appendChild(appCard);
+                });
+            }, error => {
+                console.error("Error loading apps:", error);
+            });
+        };
+
+        // Initialize Modal instance once
+        document.addEventListener('DOMContentLoaded', () => {
+             appDetailsModal = new bootstrap.Modal(document.getElementById('app-details-modal'));
+        });
+
+        // Event delegation for opening the modal
+        appGrid.addEventListener('click', (e) => {
+            const card = e.target.closest('.app-card');
+            if (card) {
+                const appId = card.dataset.appId;
+                const appData = allApps.find(app => app.id === appId);
+                if (appData) {
+                    populateModal(appData);
+                    appDetailsModal.show();
+                }
+            }
+        });
+
+        const populateModal = (app) => {
+            document.getElementById('modal-app-name').textContent = app.appName;
+            document.getElementById('modal-app-icon').src = app.appIconUrl;
+            document.getElementById('modal-developer').textContent = app.developer;
+            document.getElementById('modal-version').textContent = app.version;
+            document.getElementById('modal-category').textContent = app.category;
+            document.getElementById('modal-description').textContent = app.description;
+            document.getElementById('modal-download-btn').href = app.downloadUrl;
+
+            // Populate screenshots
+            const screenshotsContainer = document.getElementById('modal-screenshots');
+            screenshotsContainer.innerHTML = '';
+            if (app.screenshots) {
+                const urls = app.screenshots.split(',').map(url => url.trim());
+                urls.forEach(url => {
+                    const img = document.createElement('img');
+                    img.src = url;
+                    img.alt = 'Screenshot';
+                    img.className = 'screenshot-img';
+                    screenshotsContainer.appendChild(img);
+                });
+            }
+        };
+
+    </script>
+</body>
+</html>
